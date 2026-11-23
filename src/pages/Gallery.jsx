@@ -160,7 +160,7 @@ export default function Gallery() {
                 • Penyerahan list edit ke kami maksimal <b>H+7</b> dari file original yg sudah diberikan, lebih dari itu list edit tidak akan diproses lebih lanjut.
               </p>
               <p style={{ margin: "0 0 10px 0" }}>
-                • Hasil foto pilihan (edited) dapat diakses dalam <b>H+3</b> hingga maksimal <b>H+7</b> setelah list edit dikirimkan.
+                • Hasil foto pilihan (edited) dapat diakses dalam <b>H+3</b> hingga maksimal <b>H+14</b> setelah list edit dikirimkan.
               </p>
               <p style={{ margin: "0 0 10px 0" }}>
                 • Editing akan diproses menggunakan sistem antrian, apabila ada revisi dalam list edit maka antriannya akan diulang.

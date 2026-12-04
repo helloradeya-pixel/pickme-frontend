@@ -18,13 +18,21 @@ export default function Gallery() {
   const [hoveredIndex, setHoveredIndex] = useState(null)
 
   const carouselRef = useRef(null)
-  const isProgrammaticScroll = useRef(false) // Flag pemblokir tabrakan scroll event
+  const isProgrammaticScroll = useRef(false)
+  const scrollTimer = useRef(null)
 
   useEffect(() => {
     fetch(`${API}/project/${code}`)
       .then(res => res.json())
       .then(data => {
-        setPhotos(data.photos || [])
+        // Urutkan foto berdasarkan nama file secara natural (REZ06001, REZ06002, dst.)
+        const sortedPhotos = [...(data.photos || [])].sort((a, b) =>
+          (a.name || "").localeCompare(b.name || "", undefined, {
+            numeric: true,
+            sensitivity: "base"
+          })
+        )
+        setPhotos(sortedPhotos)
         setAdminWA(data.admin_whatsapp || "")
         setClientName(data.name || "")
         setMax(data.max_photos || 10)
@@ -43,31 +51,26 @@ export default function Gallery() {
     }
   }, [viewerIndex, showTnc])
 
-  // SCROLL KE FOTO SESUAI VIEWER INDEX DENGAN KEAMANAN FLAG
+  // SCROLL KE FOTO SESUAI VIEWER INDEX TANPA TABRAKAN EVENT
   useEffect(() => {
     if (viewerIndex !== null && carouselRef.current) {
       const container = carouselRef.current
       const targetLeft = viewerIndex * container.clientWidth
 
-      // Hanya scroll jika posisi scroll saat ini belum sesuai
       if (Math.abs(container.scrollLeft - targetLeft) > 5) {
         isProgrammaticScroll.current = true
-        container.scrollTo({
-          left: targetLeft,
-          behavior: "instant"
-        })
+        container.scrollLeft = targetLeft
 
-        // Reset flag setelah scroll selesai dilakukan
-        setTimeout(() => {
+        if (scrollTimer.current) clearTimeout(scrollTimer.current)
+        scrollTimer.current = setTimeout(() => {
           isProgrammaticScroll.current = false
-        }, 100)
+        }, 150)
       }
     }
   }, [viewerIndex])
 
   // HANDLER UNTUK DETEKSI FOTO AKTIF SAAT SWIPE/SCROLL MANUAL
   const handleScroll = () => {
-    // Abaikan jika scroll dipicu oleh klik tombol/program
     if (isProgrammaticScroll.current || !carouselRef.current) return
 
     const container = carouselRef.current
@@ -80,11 +83,15 @@ export default function Gallery() {
     }
   }
 
-  // SELECT FOTO (Menggunakan komparasi URL agar konsisten)
+  // HELPER IDENTIFIER UNIK FOTO
+  const getPhotoKey = (p) => p.id || p.name || p.url
+
+  // SELECT FOTO
   const toggle = (p, e) => {
     if (e) e.stopPropagation()
 
-    const isAlreadySelected = selected.some(x => x.url === p.url)
+    const targetKey = getPhotoKey(p)
+    const isAlreadySelected = selected.some(x => getPhotoKey(x) === targetKey)
 
     if (!isAlreadySelected && selected.length >= max) {
       return alert(`Batas maksimal memilih foto adalah ${max} foto.`)
@@ -92,7 +99,7 @@ export default function Gallery() {
 
     setSelected(prev =>
       isAlreadySelected
-        ? prev.filter(x => x.url !== p.url)
+        ? prev.filter(x => getPhotoKey(x) !== targetKey)
         : [...prev, p]
     )
   }
@@ -115,6 +122,11 @@ export default function Gallery() {
     const url = `https://wa.me/${number}?text=${encodeURIComponent(msg)}`
     window.open(url, "_blank")
   }
+
+  const activePhoto = viewerIndex !== null ? photos[viewerIndex] : null
+  const isActiveSelected = activePhoto
+    ? selected.some(x => getPhotoKey(x) === getPhotoKey(activePhoto))
+    : false
 
   return (
     <div style={{ padding: "24px 20px 100px 20px", fontFamily: "Roboto, Arial, sans-serif", backgroundColor: "#f8f9fa", minHeight: "100vh", boxSizing: "border-box" }}>
@@ -212,12 +224,12 @@ export default function Gallery() {
         }}
       >
         {photos.map((p, i) => {
-          const isSelected = selected.some(x => x.url === p.url)
+          const isSelected = selected.some(x => getPhotoKey(x) === getPhotoKey(p))
           const isHovered = hoveredIndex === i
 
           return (
             <div 
-              key={p.url || i} 
+              key={getPhotoKey(p) || i} 
               onMouseEnter={() => setHoveredIndex(i)}
               onMouseLeave={() => setHoveredIndex(null)}
               onClick={() => toggle(p)}
@@ -372,7 +384,7 @@ export default function Gallery() {
       )}
 
       {/* FULLSCREEN VIEWER */}
-      {viewerIndex !== null && photos[viewerIndex] && (
+      {activePhoto && (
         <div
           style={{
             position: "fixed",
@@ -405,13 +417,13 @@ export default function Gallery() {
 
           {/* TOMBOL PILIH DI DALAM VIEWER */}
           <div
-            onClick={(e) => toggle(photos[viewerIndex], e)}
+            onClick={(e) => toggle(activePhoto, e)}
             style={{
               position: "absolute",
               top: 16,
               right: 16,
               padding: "6px 14px",
-              backgroundColor: selected.some(x => x.url === photos[viewerIndex].url)
+              backgroundColor: isActiveSelected
                 ? "#1a73e8"
                 : "rgba(255,255,255,0.2)",
               border: "1px solid white",
@@ -423,7 +435,7 @@ export default function Gallery() {
               fontWeight: 500
             }}
           >
-            {selected.some(x => x.url === photos[viewerIndex].url) ? "✓ Terpilih" : "+ Pilih Foto Ini"}
+            {isActiveSelected ? "✓ Terpilih" : "+ Pilih Foto Ini"}
           </div>
 
           {/* INDICATOR HALAMAN DAN NAMA FILE */}
@@ -446,16 +458,13 @@ export default function Gallery() {
             textOverflow: "ellipsis",
             backdropFilter: "blur(4px)"
           }}>
-            {viewerIndex + 1} / {photos.length} • {photos[viewerIndex].name || "Foto"}
+            {viewerIndex + 1} / {photos.length} • {activePhoto.name || "Foto"}
           </div>
 
           {/* TOMBOL PREV */}
           {viewerIndex > 0 && (
             <button
-              onClick={() => {
-                const prev = viewerIndex - 1
-                setViewerIndex(prev)
-              }}
+              onClick={() => setViewerIndex(viewerIndex - 1)}
               style={{
                 position: "absolute",
                 left: 12,
@@ -478,10 +487,7 @@ export default function Gallery() {
           {/* TOMBOL NEXT */}
           {viewerIndex < photos.length - 1 && (
             <button
-              onClick={() => {
-                const next = viewerIndex + 1
-                setViewerIndex(next)
-              }}
+              onClick={() => setViewerIndex(viewerIndex + 1)}
               style={{
                 position: "absolute",
                 right: 12,
@@ -501,7 +507,7 @@ export default function Gallery() {
             </button>
           )}
 
-          {/* CAROUSEL TRACK DENGAN NATIVE SCROLL SNAP */}
+          {/* CAROUSEL TRACK TANPA SMOOTH SCROLL CONFLICT */}
           <div
             ref={carouselRef}
             onScroll={handleScroll}
@@ -512,37 +518,44 @@ export default function Gallery() {
               overflowX: "auto",
               overflowY: "hidden",
               scrollSnapType: "x mandatory",
-              scrollBehavior: "smooth",
+              overflowAnchor: "none",
               WebkitOverflowScrolling: "touch"
             }}
           >
-            {photos.map((p, idx) => (
-              <div 
-                key={p.url || idx} 
-                style={{
-                  minWidth: "100vw",
-                  height: "100vh",
-                  display: "flex",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  boxSizing: "border-box",
-                  padding: "12px",
-                  scrollSnapAlign: "start",
-                  scrollSnapStop: "always",
-                  flexShrink: 0
-                }}
-              >
-                <img
-                  src={p.url}
+            {photos.map((p, idx) => {
+              // Hanya render <img> untuk slide aktif dan 1 slide di kiri-kanannya
+              const shouldRenderImage = Math.abs(idx - viewerIndex) <= 1
+
+              return (
+                <div 
+                  key={getPhotoKey(p) || idx} 
                   style={{
-                    maxWidth: "calc(100vw - 32px)",
-                    maxHeight: "calc(100vh - 120px)",
-                    objectFit: "contain",
-                    userSelect: "none"
+                    minWidth: "100vw",
+                    height: "100vh",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    boxSizing: "border-box",
+                    padding: "12px",
+                    scrollSnapAlign: "start",
+                    scrollSnapStop: "always",
+                    flexShrink: 0
                   }}
-                />
-              </div>
-            ))}
+                >
+                  {shouldRenderImage && (
+                    <img
+                      src={p.url}
+                      style={{
+                        maxWidth: "calc(100vw - 32px)",
+                        maxHeight: "calc(100vh - 120px)",
+                        objectFit: "contain",
+                        userSelect: "none"
+                      }}
+                    />
+                  )}
+                </div>
+              )
+            })}
           </div>
 
         </div>

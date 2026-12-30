@@ -104,16 +104,28 @@ export default function Gallery() {
     )
   }
 
-  // SEND WA
-  const sendWA = () => {
+  // SEND WA + AUTO SUBMIT TO BACKEND
+  const sendWA = async () => {
     if (selected.length === 0) {
       return alert("Pilih foto dulu")
+    }
+
+    const selectedNames = selected.map(p => p.name || p.url)
+
+    try {
+      await fetch(`${API}/project/${code}/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedPhotos: selectedNames })
+      })
+    } catch (err) {
+      console.error("Gagal submit ke backend:", err)
     }
 
     const msg =
       `📸 Client: ${clientName}\n\n` +
       `Selected Photos (${selected.length}/${max}):\n` +
-      selected.map((p, i) => `${i + 1}. ${p.name || p.url}`).join("\n")
+      selectedNames.map((name, i) => `${i + 1}. ${name}`).join("\n")
 
     let number = adminWA.replace(/[^0-9]/g, "")
     if (number.startsWith("0")) number = "62" + number.slice(1)
